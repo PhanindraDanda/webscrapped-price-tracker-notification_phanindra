@@ -1,0 +1,393 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="PricePulse product price tracking dashboard">
+  <title>PricePulse | Price Tracking Dashboard</title>
+
+  <!-- Flask serves this file from templates/ and CSS from static/. -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/output.css') }}">
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="topbar-inner">
+        <a class="brand" href="/">
+          <span class="brand-mark">P</span>
+          <span>PricePulse</span>
+        </a>
+        <nav class="hidden items-center gap-2 sm:flex" aria-label="Main navigation">
+          <a class="nav-link" href="#dashboard">Dashboard</a>
+          <a class="nav-link" href="#products">Products</a>
+          <a class="nav-link" href="#history">Price history</a>
+        </nav>
+        <span class="badge-success">Price tracker</span>
+      </div>
+    </header>
+
+    <main id="dashboard" class="dashboard-container">
+      <section class="dashboard-header">
+        <div>
+          <p class="mb-2 text-sm font-semibold text-blue-600">OVERVIEW</p>
+          <h1 class="page-title">Your price dashboard</h1>
+          <p class="page-subtitle">Track products, monitor price changes and keep an eye on your target prices.</p>
+        </div>
+        <div class="flex flex-wrap gap-2">
+          <button id="checkAllBtn" class="btn-secondary" type="button">↻ Check all prices</button>
+          <a href="#add-product" class="btn-primary">＋ Add product</a>
+        </div>
+      </section>
+
+      <div id="notice" class="mb-5 hidden" role="status" aria-live="polite"></div>
+
+      <section class="stats-grid" aria-label="Dashboard statistics">
+        <article class="stat-card">
+          <div class="flex items-center justify-between">
+            <span class="stat-label">Tracked products</span><span class="stat-icon">▦</span>
+          </div>
+          <strong id="statProducts" class="stat-value">0</strong>
+          <p class="stat-hint">Products in your watchlist</p>
+        </article>
+        <article class="stat-card">
+          <div class="flex items-center justify-between">
+            <span class="stat-label">Targets reached</span><span class="stat-icon">✓</span>
+          </div>
+          <strong id="statTargets" class="stat-value">0</strong>
+          <p class="stat-hint">At or below target price</p>
+        </article>
+        <article class="stat-card">
+          <div class="flex items-center justify-between">
+            <span class="stat-label">Average current price</span><span class="stat-icon">£</span>
+          </div>
+          <strong id="statAverage" class="stat-value">—</strong>
+          <p class="stat-hint">Based on products with a price</p>
+        </article>
+        <article class="stat-card">
+          <div class="flex items-center justify-between">
+            <span class="stat-label">Last checked</span><span class="stat-icon">◷</span>
+          </div>
+          <strong id="statChecked" class="stat-value text-lg">Not yet</strong>
+          <p class="stat-hint">Most recent price-check operation</p>
+        </article>
+      </section>
+
+      <section class="grid grid-cols-1 gap-6 xl:grid-cols-3">
+        <article id="add-product" class="panel xl:col-span-1">
+          <div class="panel-heading">
+            <div>
+              <h2 class="panel-title">Add a product</h2>
+              <p class="panel-description">Save a product and set the price you want to pay.</p>
+            </div>
+          </div>
+          <form id="productForm" class="space-y-4">
+            <div class="form-field">
+              <label class="form-label" for="productTitle">Product name</label>
+              <input class="form-control" id="productTitle" name="title" placeholder="e.g. Wireless headphones" required>
+            </div>
+            <div class="form-field">
+              <label class="form-label" for="productUrl">Product URL</label>
+              <input class="form-control" id="productUrl" name="url" type="url" placeholder="https://store.example/product" required>
+            </div>
+            <div class="form-grid">
+              <div class="form-field">
+                <label class="form-label" for="targetPrice">Target price</label>
+                <input class="form-control" id="targetPrice" name="target_price" type="number" min="0" step="0.01" placeholder="99.99" required>
+              </div>
+              <div class="form-field">
+                <label class="form-label" for="currency">Currency</label>
+                <select class="form-control" id="currency" name="currency">
+                  <option value="GBP">GBP (£)</option>
+                  <option value="USD">USD ($)</option>
+                  <option value="EUR">EUR (€)</option>
+                  <option value="INR">INR (₹)</option>
+                </select>
+              </div>
+            </div>
+            <div class="form-field">
+              <label class="form-label" for="email">Notification email <span class="font-normal text-slate-400">(optional)</span></label>
+              <input class="form-control" id="email" name="email" type="email" placeholder="you@example.com">
+              <p class="form-help">Email alerts depend on your Flask SMTP configuration.</p>
+            </div>
+            <button class="btn-primary w-full" type="submit">Save product</button>
+          </form>
+        </article>
+
+        <article id="products" class="panel xl:col-span-2">
+          <div class="panel-heading">
+            <div>
+              <h2 class="panel-title">Tracked products</h2>
+              <p class="panel-description">Review current prices and compare them with your targets.</p>
+            </div>
+            <span id="productCount" class="badge-neutral">0 products</span>
+          </div>
+          <div id="productList" class="space-y-3">
+            <div class="empty-state">
+              <div class="empty-state-icon">⌕</div>
+              <h3 class="font-bold text-slate-800">No products yet</h3>
+              <p class="mt-1 max-w-sm text-sm text-slate-500">Add a product using the form to start tracking its price.</p>
+            </div>
+          </div>
+        </article>
+      </section>
+
+      <section id="history" class="mt-6 panel">
+        <div class="panel-heading">
+          <div>
+            <h2 class="panel-title">Price history</h2>
+            <p class="panel-description">Historical price records returned by your application.</p>
+          </div>
+          <select id="historyProduct" class="form-control max-w-xs" aria-label="Choose product for price history">
+            <option value="">Select a product</option>
+          </select>
+        </div>
+        <div class="chart-container">
+          <canvas id="priceChart" aria-label="Product price history chart" role="img"></canvas>
+          <p id="chartEmpty" class="absolute inset-0 flex items-center justify-center text-sm text-slate-400">Select a product to view its price history.</p>
+        </div>
+      </section>
+
+      <footer class="dashboard-footer">
+        PricePulse · Smart Price Tracking &amp; Notification Utility
+      </footer>
+    </main>
+  </div>
+
+  <script>
+    /*
+     * FRONTEND/API INTEGRATION NOTE
+     * The project report confirms product add/list/view/delete, price checks and
+     * price-history operations, but does not specify the exact route names or JSON
+     * response shapes. Set these paths and adapt the response mapping to app.py.
+     * The defaults below are conventional examples, not verified project routes.
+     */
+    const API = {
+      products: "/api/products",
+      checkAll: "/api/check-all",
+      checkProduct: (id) => `/api/products/${id}/check`,
+      deleteProduct: (id) => `/api/products/${id}`,
+      history: (id) => `/api/products/${id}/history`
+    };
+
+    const products = [];
+    let chart;
+
+    const currencySymbols = { GBP: "£", USD: "$", EUR: "€", INR: "₹" };
+    const money = (value, currency = "GBP") => {
+      if (value === null || value === undefined || value === "") return "Unavailable";
+      const number = Number(value);
+      if (!Number.isFinite(number)) return "Unavailable";
+      return `${currencySymbols[currency] || currency + " "}${number.toFixed(2)}`;
+    };
+
+    function showNotice(message, type = "success") {
+      const notice = document.getElementById("notice");
+      notice.className = type === "error" ? "alert-error mb-5" : "alert-success mb-5";
+      notice.textContent = message;
+    }
+
+    function productId(product) {
+      return product.id ?? product.product_id;
+    }
+
+    function renderStats() {
+      const priced = products.filter(p => p.current_price !== null && p.current_price !== undefined && Number.isFinite(Number(p.current_price)));
+      const reached = priced.filter(p => Number(p.current_price) <= Number(p.target_price));
+      const average = priced.length
+        ? priced.reduce((sum, p) => sum + Number(p.current_price), 0) / priced.length
+        : null;
+
+      document.getElementById("statProducts").textContent = products.length;
+      document.getElementById("statTargets").textContent = reached.length;
+      document.getElementById("statAverage").textContent = average === null ? "—" : money(average, priced[0].currency || "GBP");
+      document.getElementById("productCount").textContent = `${products.length} product${products.length === 1 ? "" : "s"}`;
+    }
+
+    function renderProducts() {
+      const list = document.getElementById("productList");
+      const historySelect = document.getElementById("historyProduct");
+      const selected = historySelect.value;
+
+      if (!products.length) {
+        list.innerHTML = `<div class="empty-state"><div class="empty-state-icon">⌕</div><h3 class="font-bold text-slate-800">No products yet</h3><p class="mt-1 max-w-sm text-sm text-slate-500">Add a product using the form to start tracking its price.</p></div>`;
+      } else {
+        list.innerHTML = products.map(p => {
+          const id = productId(p);
+          const current = p.current_price;
+          const reached = current !== null && current !== undefined && Number(current) <= Number(p.target_price);
+          const status = current === null || current === undefined
+            ? `<span class="badge-neutral">Price unavailable</span>`
+            : reached ? `<span class="badge-success">Target reached</span>` : `<span class="badge-warning">Above target</span>`;
+          return `
+            <article class="product-card">
+              <div class="product-card-header">
+                <div class="min-w-0">
+                  <h3 class="product-name">${escapeHtml(p.title || p.name || "Untitled product")}</h3>
+                  <a class="product-url" href="${escapeAttr(p.url || "#")}" target="_blank" rel="noopener noreferrer">${escapeHtml(p.url || "No URL")}</a>
+                </div>
+                ${status}
+              </div>
+              <div class="price-comparison">
+                <div class="price-box"><p class="price-caption">Current price</p><p class="price-current">${money(current, p.currency || "GBP")}</p></div>
+                <div class="price-box"><p class="price-caption">Target price</p><p class="price-target">${money(p.target_price, p.currency || "GBP")}</p></div>
+              </div>
+              <div class="mt-4 flex flex-wrap justify-end gap-2">
+                <button class="btn-secondary" type="button" data-action="history" data-id="${escapeAttr(id)}">Price history</button>
+                <button class="btn-secondary" type="button" data-action="check" data-id="${escapeAttr(id)}">Check price</button>
+                <button class="btn-danger" type="button" data-action="delete" data-id="${escapeAttr(id)}">Delete</button>
+              </div>
+            </article>`;
+        }).join("");
+      }
+
+      historySelect.innerHTML = `<option value="">Select a product</option>` +
+        products.map(p => `<option value="${escapeAttr(productId(p))}">${escapeHtml(p.title || p.name || "Product")}</option>`).join("");
+      if (products.some(p => String(productId(p)) === selected)) historySelect.value = selected;
+
+      renderStats();
+    }
+
+    function escapeHtml(value) {
+      return String(value ?? "").replace(/[&<>"']/g, c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c]));
+    }
+    function escapeAttr(value) { return escapeHtml(value); }
+
+    async function apiRequest(url, options = {}) {
+      const response = await fetch(url, {
+        headers: { "Content-Type": "application/json", ...(options.headers || {}) },
+        ...options
+      });
+      if (!response.ok) {
+        const message = await response.text();
+        throw new Error(message || `Request failed (${response.status})`);
+      }
+      if (response.status === 204) return null;
+      return response.json();
+    }
+
+    async function loadProducts() {
+      try {
+        const data = await apiRequest(API.products);
+        const rows = Array.isArray(data) ? data : (data.products || data.items || []);
+        products.splice(0, products.length, ...rows);
+        renderProducts();
+      } catch (error) {
+        showNotice("Could not load products from the API. Check the API route in app.js and your Flask response format. " + error.message, "error");
+      }
+    }
+
+    document.getElementById("productForm").addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const form = new FormData(event.currentTarget);
+      const payload = Object.fromEntries(form.entries());
+      payload.target_price = Number(payload.target_price);
+
+      try {
+        await apiRequest(API.products, { method: "POST", body: JSON.stringify(payload) });
+        event.currentTarget.reset();
+        showNotice("Product saved.");
+        await loadProducts();
+      } catch (error) {
+        showNotice("Could not save product. Verify the POST route and expected field names in app.py. " + error.message, "error");
+      }
+    });
+
+    document.getElementById("productList").addEventListener("click", async (event) => {
+      const button = event.target.closest("button[data-action]");
+      if (!button) return;
+      const id = button.dataset.id;
+      const action = button.dataset.action;
+
+      try {
+        if (action === "delete") {
+          if (!confirm("Delete this tracked product?")) return;
+          await apiRequest(API.deleteProduct(id), { method: "DELETE" });
+          showNotice("Product deleted.");
+          await loadProducts();
+        } else if (action === "check") {
+          await apiRequest(API.checkProduct(id), { method: "POST" });
+          showNotice("Price check completed.");
+          await loadProducts();
+        } else if (action === "history") {
+          document.getElementById("historyProduct").value = id;
+          await loadHistory(id);
+          document.getElementById("history").scrollIntoView({ behavior: "smooth" });
+        }
+      } catch (error) {
+        showNotice(`The ${action} operation failed. Check the matching Flask route. ${error.message}`, "error");
+      }
+    });
+
+    document.getElementById("checkAllBtn").addEventListener("click", async () => {
+      try {
+        await apiRequest(API.checkAll, { method: "POST" });
+        document.getElementById("statChecked").textContent = new Date().toLocaleTimeString();
+        showNotice("All-product price check completed.");
+        await loadProducts();
+      } catch (error) {
+        showNotice("Could not check all products. Verify the check-all API route. " + error.message, "error");
+      }
+    });
+
+    document.getElementById("historyProduct").addEventListener("change", (event) => {
+      if (event.target.value) loadHistory(event.target.value);
+      else {
+        if (chart) chart.destroy();
+        document.getElementById("chartEmpty").classList.remove("hidden");
+      }
+    });
+
+    async function loadHistory(id) {
+      try {
+        const data = await apiRequest(API.history(id));
+        const rows = Array.isArray(data) ? data : (data.history || data.records || []);
+        drawChart(rows);
+      } catch (error) {
+        showNotice("Could not load price history. Verify the history route and response fields. " + error.message, "error");
+      }
+    }
+
+    function drawChart(rows) {
+      const empty = document.getElementById("chartEmpty");
+      if (!rows.length) {
+        if (chart) chart.destroy();
+        empty.textContent = "No price-history records are available for this product.";
+        empty.classList.remove("hidden");
+        return;
+      }
+      empty.classList.add("hidden");
+      const labels = rows.map(row => row.checked_at || row.timestamp || row.created_at || "");
+      const values = rows.map(row => Number(row.price ?? row.current_price));
+      if (chart) chart.destroy();
+      chart = new Chart(document.getElementById("priceChart"), {
+        type: "line",
+        data: {
+          labels,
+          datasets: [{
+            label: "Observed price",
+            data: values,
+            borderColor: "#2563eb",
+            backgroundColor: "rgba(37, 99, 235, 0.10)",
+            borderWidth: 2,
+            fill: true,
+            tension: 0.3,
+            pointRadius: 3
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { display: true, position: "bottom" } },
+          scales: { y: { beginAtZero: false, ticks: { callback: value => value } } }
+        }
+      });
+    }
+
+    loadProducts();
+  </script>
+</body>
+</html>
